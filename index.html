@@ -44,19 +44,22 @@
   .badge { display: inline-block; min-width: 2.2em; text-align: center; background: var(--or); color: #fff; border-radius: 8px; padding: 2px 6px; font-weight: 700; }
   .hint { color: var(--mu); font-size: .9rem; }
   .status { background: #fff3cd; border-radius: 10px; padding: 8px 12px; margin-bottom: 10px; font-size: .9rem; }
-  .board { background: var(--card); border-radius: 12px; padding: 10px 14px; margin-bottom: 10px; text-align: center; }
-  .board .big { font-size: 2.2rem; font-weight: 800; }
+  .board { display: flex; align-items: center; gap: 10px; background: var(--card); border-radius: 12px; padding: 8px 10px 8px 14px; margin-bottom: 8px; }
+  .board .sc { flex: 1; min-width: 0; }
+  .board .big { font-size: 2.1rem; font-weight: 800; line-height: 1.1; }
   .board .big span { color: var(--or); }
-  .board .qs { color: var(--mu); font-size: .85rem; }
+  .board .qs { color: var(--mu); font-size: .8rem; }
+  .qbox { flex: 0 0 auto; width: 74px; height: 74px; border-radius: 12px; background: var(--blu); color: #fff; padding: 4px;
+          display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  .qbox small { font-size: .65rem; letter-spacing: .08em; opacity: .85; }
+  .qbox b { font-size: 1.7rem; line-height: 1.1; }
   .avv { display: flex; gap: 8px; align-items: center; margin-bottom: 12px; }
-  .qbar { display: flex; gap: 6px; align-items: center; margin-bottom: 8px; }
-  .qbar span { color: var(--mu); font-size: .9rem; margin-right: 2px; }
-  .qbar button { flex: 1; padding: 12px 4px; font-weight: 700; background: #e2e2de; color: var(--fg); }
-  .qbar button.on { background: var(--blu); color: #fff; }
   .avv span { flex: 1; color: var(--mu); font-size: .9rem; }
-  .avv button { padding: 12px 16px; font-weight: 700; }
+  .avv button { padding: 12px 16px; font-weight: 700; background: var(--ko); color: #fff; }
   .bigbtns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
-  .bigbtns .act { min-height: 84px; font-size: 1.3rem; font-weight: 700; }
+  .bigbtns .act { min-height: 66px; padding: 8px; font-size: 1.15rem; font-weight: 700; }
+  .bigbtns .ico { font-size: 1.6rem; margin-bottom: 2px; }
+  .bigbtns .svgico { width: 1.9rem; height: 1.9rem; }
   .ico { display: block; font-size: 1.9rem; line-height: 1.1; margin-bottom: 4px; }
   .grid .ico { display: inline; font-size: 1.5rem; margin: 0 8px 0 0; vertical-align: middle; }
   .ban { position: relative; display: inline-block; }
@@ -188,11 +191,15 @@ function viewSquadra() {
     <button class="sec" data-act="inp" data-id="${esc(p.id)}">Rimetti</button></li>`).join('')}</ul>` : ''}`;
 }
 
-function board(g) {
+const qShort = q => (q <= 4 ? q + '°' : 'S' + (q - 4));
+function board(g, editable) {
   const s = score(g);
-  return `<div class="board"><div>vs <b>${esc(g.opp)}</b> · ${fmtDate(g.date)} · ${g.ended ? 'finita' : quarterName(g.q || 1)}</div>
+  const q = g.q || 1;
+  const box = g.ended ? '<div class="qbox"><small>FINALE</small><b>✓</b></div>'
+    : `<${editable ? 'button data-act="openq" aria-label="Cambia quarto"' : 'div'} class="qbox"><small>${q <= 4 ? 'QUARTO' : 'SUPPL.'}</small><b>${qShort(q)}</b></${editable ? 'button' : 'div'}>`;
+  return `<div class="board"><div class="sc"><div class="qs">vs <b>${esc(g.opp)}</b> · ${fmtDate(g.date)}</div>
     <div class="big"><span>${s.noi}</span> – ${s.avv}</div>
-    <div class="qs">${s.quarti.map(q => `${q.q <= 4 ? q.q + '°Q' : 'S' + (q.q - 4)} ${q.noi}-${q.avv}`).join(' · ')}</div></div>`;
+    <div class="qs">${s.quarti.map(x => `${qShort(x.q)} ${x.noi}-${x.avv}`).join(' · ')}</div></div>${box}</div>`;
 }
 
 function playersLive(g) {
@@ -233,14 +240,11 @@ function viewPartita() {
     <h3>Ultime azioni</h3>${lastActions(g, false)}
     <h3>Giocatori</h3>${playersLive(g)}`;
   }
-  const q = g.q || 1;
-  return `${board(g)}
-  <div class="qbar"><span>Quarto</span>${[1, 2, 3, 4].map(n => `<button class="${q === n ? 'on' : ''}" data-act="setq" data-q="${n}">${n}°</button>`).join('')}
-    <button class="${q > 4 ? 'on' : ''}" data-act="setq" data-q="supp">${q > 4 ? 'S' + (q - 4) : 'Supp.'}</button></div>
+  return `${board(g, true)}
   <div class="avv"><span>Canestro degli avversari</span>
-    ${[1, 2, 3].map(n => `<button class="sec" data-act="avv" data-n="${n}">+${n}</button>`).join('')}</div>
-  <p class="hint">Registri come <b>${esc(me)}</b> · <button class="sec" data-act="stoprec" style="padding:6px 10px">Smetto di registrare</button></p>
+    ${[1, 2, 3].map(n => `<button data-act="avv" data-n="${n}">+${n}</button>`).join('')}</div>
   <div class="bigbtns">${BIG.map((b, i) => `<button class="act ${b.c}" data-act="openflow" data-g="${i}"><span class="ico">${b.i}</span>${b.l}</button>`).join('')}</div>
+  <p class="hint">Registri come <b>${esc(me)}</b> · <button class="sec" data-act="stoprec" style="padding:6px 10px">Smetto di registrare</button></p>
   <h3>Ultime azioni</h3>${lastActions(g, true)}
   <div class="btns"><button class="warn" data-act="endgame">Fine partita</button></div>
   <h3>Giocatori</h3>${playersLive(g)}`;
@@ -336,6 +340,14 @@ function viewStagione() {
 function sheetHtml() {
   const g = live();
   if (!flow || !g || recording !== g.id) return '';
+  if (flow.step === 'quarter') {
+    const q = g.q || 1;
+    const opts = [1, 2, 3, 4, q > 4 ? q + 1 : 5];
+    return `<div class="card" role="dialog" aria-label="Quarto"><div class="card-head"><b>Che quarto si gioca?</b>
+      <button class="x" data-act="closeflow" aria-label="Chiudi">✕</button></div>
+      <div class="ftgrid" style="grid-template-columns:repeat(5,1fr)">${opts.map(n =>
+        `<button class="act ${n === q ? 'tiro' : 'sec'}" data-act="setq" data-q="${n}">${n <= 4 ? n + '°' : 'Supp. ' + (n - 4)}</button>`).join('')}</div></div>`;
+  }
   const grp = BIG[flow.g];
   let title, body;
   if (flow.step === 'opt') {
@@ -496,12 +508,12 @@ const actions = {
     toast('Azione cancellata');
     render();
   },
+  openq() { flow = { step: 'quarter' }; render(); },
   setq(el) {
     const g = live();
-    const cur = g.q || 1;
-    // Supp.: primo supplementare, o il successivo se si è già ai supplementari
-    const q = el.dataset.q === 'supp' ? Math.max(5, cur + (cur > 4 ? 1 : 0)) : +el.dataset.q;
-    if (q === cur) return;
+    const q = +el.dataset.q;
+    flow = null;
+    if (q === (g.q || 1)) return render();
     g.q = q;
     write(fs.updateDoc(gameRef(g.id), { q }));
     toast('Ora: ' + quarterName(q));
