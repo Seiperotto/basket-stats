@@ -1,0 +1,117 @@
+// Logica pura (niente DOM, niente rete): azioni, statistiche, punteggi. La usa index.html e la prova test.js.
+// i = icona del pulsante
+const ACTIONS = [
+  { k: 'pt2', l: '2 punti', s: '2P', pts: 2, c: 'tiro', i: '2️⃣' },
+  { k: 'pt3', l: '3 punti', s: '3P', pts: 3, c: 'tiro', i: '3️⃣' },
+  { k: 'tl', l: 'Tiri liberi', s: 'TL', c: 'tiro', i: '🎯' },          // { m: segnati, n: tentati }
+  { k: 'ast', l: 'Assist', s: 'AST', c: 'good', i: '🤝' },
+  { k: 'rd', l: 'Rimbalzo difensivo', s: 'RD', c: 'good', i: '🛡️' },
+  { k: 'ro', l: 'Rimbalzo offensivo', s: 'RO', c: 'good', i: '🔁' },
+  { k: 'rec', l: 'Palla rubata', s: 'RUB', c: 'good', i: '🦹' },
+  { k: 'stp', l: 'Stoppata', s: 'STP', c: 'good', i: '✋' },
+  { k: 'pp', l: 'Palla persa', s: 'PP', c: 'bad', i: '🚫' },
+  { k: 'fp', l: 'Fallo personale', s: 'FP', c: 'bad', i: '💥' },
+  { k: 'fs', l: 'Fallo subito', s: 'FS', c: 'good', i: '🤕' },
+  { k: 'ft', l: 'Fallo tecnico', s: 'FT', c: 'bad', i: '⚠️' },
+];
+const ACT = new Map(ACTIONS.map(a => [a.k, a]));
+const AVV = 'avv'; // canestro degli avversari: { a: 'avv', n: 1|2|3 }
+
+const uid = (n = 12) => Array.from(crypto.getRandomValues(new Uint8Array(n)), b => (b % 36).toString(36)).join('');
+
+// "Mario Bianchi" -> "Mario B.": online solo nome e iniziale del cognome
+function shortName(n) {
+  const w = String(n).trim().split(/\s+/);
+  return w.length > 1 ? `${w[0]} ${w[w.length - 1][0].toUpperCase()}.` : w[0];
+}
+
+// Tiri liberi: m segnati su n tentati (1-3). Le azioni registrate prima valgono 1 su 1.
+const ftN = e => ([1, 2, 3].includes(e.n) ? e.n : 1);
+const ftM = e => (Number.isInteger(e.m) && e.m >= 0 && e.m <= ftN(e) ? e.m : ftN(e));
+const evPoints = e => (e.a === 'tl' ? ftM(e) : ACT.get(e.a)?.pts || 0);
+const evLabel = e => (e.a === 'tl' ? `Tiri liberi ${ftM(e)} su ${ftN(e)}` : ACT.get(e.a)?.l || '');
+const pct = l => (l.tla ? Math.round((100 * l.tl) / l.tla) + '%' : '–');
+
+function emptyLine() {
+  const l = { pts: 0, tla: 0 };
+  ACTIONS.forEach(a => (l[a.k] = 0));
+  return l;
+}
+
+// I dati arrivano dal servizio online, dove chiunque abbia il link può scrivere: si contano solo azioni note.
+const evs = game => (Array.isArray(game?.events) ? game.events.filter(e => e && typeof e === 'object') : []);
+
+// { idGiocatore: riga statistica } per una partita
+function gameStats(game) {
+  const m = {};
+  for (const e of evs(game)) {
+    const a = ACT.get(e.a);
+    if (!a || typeof e.p !== 'string') continue;
+    const l = (m[e.p] ||= emptyLine());
+    if (e.a === 'tl') { l.tl += ftM(e); l.tla += ftN(e); }
+    else l[e.a]++;
+    l.pts += evPoints(e);
+  }
+  return m;
+}
+
+// Punteggio totale e per quarto: { noi, avv, quarti: [{ q, noi, avv }] }
+function score(game) {
+  const qs = new Map();
+  const r = { noi: 0, avv: 0 };
+  for (const e of evs(game)) {
+    const n = e.a === AVV ? ([1, 2, 3].includes(e.n) ? e.n : 0) : evPoints(e);
+    if (!n) continue;
+    const side = e.a === AVV ? 'avv' : 'noi';
+    const q = Number.isInteger(e.q) && e.q > 0 ? e.q : 1;
+    if (!qs.has(q)) qs.set(q, { q, noi: 0, avv: 0 });
+    qs.get(q)[side] += n;
+    r[side] += n;
+  }
+  r.quarti = [...qs.values()].sort((a, b) => a.q - b.q);
+  return r;
+}
+
+const quarterName = q => (q <= 4 ? `${q}° quarto` : `${q - 4}° supplementare`);
+
+// Totali di stagione per giocatore, nell'ordine della squadra.
+function seasonStats(games, players) {
+  const rows = new Map(players.map(p => [p.id, { p, gp: 0, line: emptyLine() }]));
+  for (const g of games) {
+    const st = gameStats(g);
+    for (const id in st) {
+      const row = rows.get(id);
+      // shortcut: conta "partite giocate" solo se ha almeno un'azione registrata; se servono i convocati, aggiungerli alla partita
+      if (!row) continue;
+      row.gp++;
+      for (const f in st[id]) row.line[f] += st[id][f];
+    }
+  }
+  return [...rows.values()].filter(r => r.gp);
+}
+
+// Tabella per Excel / Fogli Google: una riga per giocatore per partita. Separatore ; (Excel italiano).
+const CSV_COLS = [['2P', 'pt2'], ['3P', 'pt3'], ['TL segnati', 'tl'], ['TL tentati', 'tla'], ['Assist', 'ast'], ['Rimbalzi difensivi', 'rd'],
+  ['Rimbalzi offensivi', 'ro'], ['Rubate', 'rec'], ['Stoppate', 'stp'], ['Palle perse', 'pp'], ['Falli personali', 'fp'], ['Falli subiti', 'fs'], ['Falli tecnici', 'ft']];
+function csvCell(v) {
+  let t = String(v ?? '');
+  if (/^[=+\-@\t\r]/.test(t)) t = "'" + t; // un nome come =FORMULA() non deve diventare una formula in Excel
+  return /[;"\n\r]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t;
+}
+function toCSV(games, players) {
+  const rows = [['Data', 'Avversario', 'Punti noi', 'Punti avversari', 'Numero', 'Giocatore', 'Punti', ...CSV_COLS.map(c => c[0])]];
+  const byId = new Map(players.map(p => [p.id, p]));
+  for (const g of [...games].sort((a, b) => String(a.date).localeCompare(String(b.date)))) {
+    const st = gameStats(g), sc = score(g);
+    for (const p of players) {
+      const l = st[p.id];
+      if (l) rows.push([g.date, g.opp, sc.noi, sc.avv, p.num, p.name, l.pts, ...CSV_COLS.map(c => l[c[1]])]);
+    }
+    for (const id in st) if (!byId.has(id)) rows.push([g.date, g.opp, sc.noi, sc.avv, '', '?', st[id].pts, ...CSV_COLS.map(c => st[id][c[1]])]);
+  }
+  return '\ufeff' + rows.map(r => r.map(csvCell).join(';')).join('\r\n'); // \ufeff: Excel riconosce le lettere accentate
+}
+
+if (typeof module !== 'undefined') {
+  module.exports = { toCSV, ACTIONS, ACT, AVV, uid, evLabel, pct, shortName, emptyLine, gameStats, score, quarterName, seasonStats };
+}
