@@ -49,6 +49,10 @@
   .board .big span { color: var(--or); }
   .board .qs { color: var(--mu); font-size: .85rem; }
   .avv { display: flex; gap: 8px; align-items: center; margin-bottom: 12px; }
+  .qbar { display: flex; gap: 6px; align-items: center; margin-bottom: 8px; }
+  .qbar span { color: var(--mu); font-size: .9rem; margin-right: 2px; }
+  .qbar button { flex: 1; padding: 12px 4px; font-weight: 700; background: #e2e2de; color: var(--fg); }
+  .qbar button.on { background: var(--blu); color: #fff; }
   .avv span { flex: 1; color: var(--mu); font-size: .9rem; }
   .avv button { padding: 12px 16px; font-weight: 700; }
   .bigbtns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
@@ -229,14 +233,16 @@ function viewPartita() {
     <h3>Ultime azioni</h3>${lastActions(g, false)}
     <h3>Giocatori</h3>${playersLive(g)}`;
   }
+  const q = g.q || 1;
   return `${board(g)}
-  <p class="hint">Registri come <b>${esc(me)}</b> · <button class="sec" data-act="stoprec" style="padding:6px 10px">Smetto di registrare</button></p>
-  <div class="bigbtns">${BIG.map((b, i) => `<button class="act ${b.c}" data-act="openflow" data-g="${i}"><span class="ico">${b.i}</span>${b.l}</button>`).join('')}</div>
+  <div class="qbar"><span>Quarto</span>${[1, 2, 3, 4].map(n => `<button class="${q === n ? 'on' : ''}" data-act="setq" data-q="${n}">${n}°</button>`).join('')}
+    <button class="${q > 4 ? 'on' : ''}" data-act="setq" data-q="supp">${q > 4 ? 'S' + (q - 4) : 'Supp.'}</button></div>
   <div class="avv"><span>Canestro degli avversari</span>
     ${[1, 2, 3].map(n => `<button class="sec" data-act="avv" data-n="${n}">+${n}</button>`).join('')}</div>
+  <p class="hint">Registri come <b>${esc(me)}</b> · <button class="sec" data-act="stoprec" style="padding:6px 10px">Smetto di registrare</button></p>
+  <div class="bigbtns">${BIG.map((b, i) => `<button class="act ${b.c}" data-act="openflow" data-g="${i}"><span class="ico">${b.i}</span>${b.l}</button>`).join('')}</div>
   <h3>Ultime azioni</h3>${lastActions(g, true)}
-  <div class="btns"><button class="sec" data-act="nextq">Fine ${quarterName(g.q || 1)}</button>
-    <button class="warn" data-act="endgame">Fine partita</button></div>
+  <div class="btns"><button class="warn" data-act="endgame">Fine partita</button></div>
   <h3>Giocatori</h3>${playersLive(g)}`;
 }
 
@@ -261,6 +267,18 @@ function boxTable(rows, totals, extraHead = '', extraCell = () => '') {
     <p class="hint">${ACTIONS.map(a => `${a.s} ${a.l.toLowerCase()}`).join(' · ')}</p>`;
 }
 
+const qLabel = q => (q <= 4 ? q + '° quarto' : q - 4 + '° suppl.');
+const diff = n => (n > 0 ? '+' + n : String(n));
+function quarterTable(g) {
+  const rows = quarterStats(g);
+  if (!rows.length) return '<p class="hint">Nessuna azione registrata.</p>';
+  return `<div class="tablewrap"><table><thead><tr><th>Quarto</th><th>Noi</th><th>Avv.</th><th>Diff.</th>
+    ${ACTIONS.map(a => `<th title="${esc(a.l)}">${a.s}</th>${a.k === 'tl' ? '<th>TL%</th>' : ''}`).join('')}</tr></thead><tbody>
+    ${rows.map(r => `<tr><td>${qLabel(r.q)}</td><td><b>${r.noi}</b></td><td>${r.avv}</td><td>${diff(r.noi - r.avv)}</td>
+      ${ACTIONS.map(a => (a.k === 'tl' ? `<td>${r.line.tl}/${r.line.tla}</td><td>${pct(r.line)}</td>` : `<td>${r.line[a.k]}</td>`)).join('')}</tr>`).join('')}
+    </tbody></table></div>`;
+}
+
 function viewArchivio() {
   const g = openGameId && game(openGameId);
   if (g) {
@@ -274,6 +292,7 @@ function viewArchivio() {
     return `${board(g)}
     ${who.length ? `<p class="hint">Hanno registrato: ${who.map(esc).join(', ')}</p>` : ''}
     ${boxTable(rows, tot)}
+    <h3>Quarto per quarto</h3>${quarterTable(g)}
     <div class="btns">
       <button class="sec" data-act="back">Indietro</button>
       ${g.ended ? '<button class="sec" data-act="resume">Riapri la partita</button>' : ''}
@@ -305,6 +324,12 @@ function viewStagione() {
   return `<h2>Stagione · ${games.length} ${games.length === 1 ? "partita" : "partite"}</h2>
   <div class="btns"><button class="${showAvg ? 'sec' : ''}" data-act="tot">Totali</button><button class="${showAvg ? '' : 'sec'}" data-act="avg">Medie a partita</button></div>
   ${boxTable(shown, null, '<th>G</th>', r => `<td>${r.gp}</td>`)}
+  <h3>Quarto per quarto (media a partita)</h3>
+  <div class="tablewrap"><table><thead><tr><th>Quarto</th><th>Fatti</th><th>Subiti</th><th>Diff.</th><th>Partite</th></tr></thead><tbody>
+  ${seasonQuarters(games).map(r => { const f = r.noi / r.n, sb = r.avv / r.n, d = f - sb;
+    const fmt = x => x.toFixed(1).replace('.', ',');
+    return `<tr><td>${qLabel(r.q)}</td><td><b>${fmt(f)}</b></td><td>${fmt(sb)}</td><td>${d > 0 ? '+' : ''}${fmt(d)}</td><td>${r.n}</td></tr>`; }).join('')}
+  </tbody></table></div>
   <p class="hint">G = partite con almeno un'azione registrata.</p>${exp}`;
 }
 
@@ -471,12 +496,15 @@ const actions = {
     toast('Azione cancellata');
     render();
   },
-  nextq() {
+  setq(el) {
     const g = live();
-    const q = (g.q || 1) + 1;
-    if (!confirm(`Passare al ${quarterName(q)}?\n\nSe il prossimo lo registra un altro: lui apre il link e tocca «Registro io».`)) return;
+    const cur = g.q || 1;
+    // Supp.: primo supplementare, o il successivo se si è già ai supplementari
+    const q = el.dataset.q === 'supp' ? Math.max(5, cur + (cur > 4 ? 1 : 0)) : +el.dataset.q;
+    if (q === cur) return;
     g.q = q;
     write(fs.updateDoc(gameRef(g.id), { q }));
+    toast('Ora: ' + quarterName(q));
     render();
   },
   endgame() {

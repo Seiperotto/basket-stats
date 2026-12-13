@@ -74,6 +74,34 @@ function score(game) {
 
 const quarterName = q => (q <= 4 ? `${q}° quarto` : `${q - 4}° supplementare`);
 
+const qOf = e => (Number.isInteger(e.q) && e.q > 0 ? e.q : 1);
+
+// Squadra quarto per quarto: [{ q, noi, avv, line }] con line = somma delle azioni di tutti i giocatori
+function quarterStats(game) {
+  const m = new Map();
+  const get = q => m.get(q) || (m.set(q, { q, noi: 0, avv: 0, line: emptyLine() }), m.get(q));
+  for (const e of evs(game)) {
+    if (e.a === AVV) { if ([1, 2, 3].includes(e.n)) get(qOf(e)).avv += e.n; continue; }
+    if (!ACT.has(e.a) || typeof e.p !== 'string') continue;
+    const r = get(qOf(e));
+    const pts = evPoints(e);
+    r.noi += pts; r.line.pts += pts;
+    if (e.a === 'tl') { r.line.tl += ftM(e); r.line.tla += ftN(e); } else r.line[e.a]++;
+  }
+  return [...m.values()].sort((a, b) => a.q - b.q);
+}
+
+// Stagione quarto per quarto: medie di punti fatti e subiti sulle partite in cui quel quarto è stato registrato
+function seasonQuarters(games) {
+  const m = new Map();
+  for (const g of games) for (const r of quarterStats(g)) {
+    const t = m.get(r.q) || { q: r.q, n: 0, noi: 0, avv: 0 };
+    t.n++; t.noi += r.noi; t.avv += r.avv;
+    m.set(r.q, t);
+  }
+  return [...m.values()].sort((a, b) => a.q - b.q);
+}
+
 // Totali di stagione per giocatore, nell'ordine della squadra.
 function seasonStats(games, players) {
   const rows = new Map(players.map(p => [p.id, { p, gp: 0, line: emptyLine() }]));
@@ -113,5 +141,5 @@ function toCSV(games, players) {
 }
 
 if (typeof module !== 'undefined') {
-  module.exports = { toCSV, ACTIONS, ACT, AVV, uid, evLabel, pct, shortName, emptyLine, gameStats, score, quarterName, seasonStats };
+  module.exports = { quarterStats, seasonQuarters, toCSV, ACTIONS, ACT, AVV, uid, evLabel, pct, shortName, emptyLine, gameStats, score, quarterName, seasonStats };
 }

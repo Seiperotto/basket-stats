@@ -43,3 +43,11 @@ assert.ok(csv[0].startsWith('﻿Data;Avversario;'));
 assert.strictEqual(csv.length, 2);
 assert.strictEqual(csv[1], '2026-12-13;"Rieti; ""B""";3;3;7;"\'=HYPERLINK(""x"")";3;1;0;1;2;0;0;0;0;0;0;0;0;0');
 console.log('ok tabella');
+
+// quarto per quarto
+const qg = { events: [{ p: 'a', a: 'pt2', q: 1 }, { p: 'b', a: 'pt3', q: 1 }, { a: 'avv', n: 2, q: 1 }, { p: 'a', a: 'tl', m: 1, n: 2, q: 2 },
+  { p: 'a', a: 'pp', q: 2 }, { a: 'avv', n: 3, q: 3 }] };
+const qs = L.quarterStats(qg);
+assert.deepStrictEqual(qs.map(r => [r.q, r.noi, r.avv, r.line.pp, r.line.tla]), [[1, 5, 2, 0, 0], [2, 1, 0, 1, 2], [3, 0, 3, 0, 0]]);
+assert.deepStrictEqual(L.seasonQuarters([qg, qg]).map(r => [r.q, r.n, r.noi, r.avv]), [[1, 2, 10, 4], [2, 2, 2, 0], [3, 2, 0, 6]]);
+console.log('ok quarti');
