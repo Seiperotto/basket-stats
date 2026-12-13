@@ -2,7 +2,7 @@
 // shortcut: un aggiornamento si vede alla riapertura successiva, non subito; se servisse subito, avviso "nuova versione" nella pagina
 const CACHE = 'basket';
 const SDK = 'https://www.gstatic.com/firebasejs/13.5.0/';
-const FILE = ['./', 'index.html', 'logic.js', 'config.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'logo.png', 'ladro.png',
+const FILE = ['./', 'index.html', 'logic.js', 'config.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'logo.png',
   SDK + 'firebase-app.js', SDK + 'firebase-firestore.js'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILE)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(

@@ -56,7 +56,7 @@
   .ico { display: block; font-size: 1.9rem; line-height: 1.1; margin-bottom: 4px; }
   .grid .ico { display: inline; font-size: 1.5rem; margin: 0 8px 0 0; vertical-align: middle; }
   .ban { position: relative; display: inline-block; }
-  .svgico { height: 2.3rem; display: block; margin: 0 auto 2px; }
+  .svgico { width: 2.3rem; height: 2.3rem; display: block; margin: 0 auto 2px; }
   .grid .svgico { display: inline-block; width: 1.8rem; height: 1.8rem; margin: 0 8px 0 0; vertical-align: middle; }
   .ban i { position: absolute; inset: -3px; border: 3px solid #fff; border-radius: 50%; }
   .ban i::after { content: ''; position: absolute; left: 50%; top: -2px; bottom: -2px; width: 3px; margin-left: -1.5px; background: #fff; transform: rotate(45deg); }
@@ -241,7 +241,7 @@ function viewPartita() {
 }
 
 // Pulsanti grandi: prima l'azione, poi (se serve) il tipo, poi il giocatore.
-const THIEF = '<img class="svgico" src="ladro.png" alt="">';
+const THIEF = '<svg class="svgico" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="44" fill="#ff6a00" stroke="#1b1b1b" stroke-width="7"/><path d="M12 37Q50 26 88 37Q87 57 71 59Q58 60 50 51Q42 60 29 59Q13 57 12 37Z" fill="#1b1b1b"/><path d="M24 44Q32 38 42 46Q32 50 24 44Z M76 44Q68 38 58 46Q68 50 76 44Z" fill="#fff"/><path d="M37 70Q50 79 63 70" stroke="#1b1b1b" stroke-width="6" stroke-linecap="round" fill="none"/></svg>';
 const BIG = [
   { l: 'Canestro', c: 'tiro', i: '🏀', opts: ['pt2', 'pt3'] },
   { l: 'Tiri liberi', c: 'tiro', i: '🎯', opts: ['tl'] },
