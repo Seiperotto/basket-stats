@@ -56,6 +56,8 @@
   .ico { display: block; font-size: 1.9rem; line-height: 1.1; margin-bottom: 4px; }
   .grid .ico { display: inline; font-size: 1.5rem; margin: 0 8px 0 0; vertical-align: middle; }
   .ban { position: relative; display: inline-block; }
+  .svgico { width: 2.3rem; height: 2.3rem; display: block; margin: 0 auto 2px; }
+  .grid .svgico { display: inline-block; width: 1.8rem; height: 1.8rem; margin: 0 8px 0 0; vertical-align: middle; }
   .ban i { position: absolute; inset: -3px; border: 3px solid #fff; border-radius: 50%; }
   .ban i::after { content: ''; position: absolute; left: 50%; top: -2px; bottom: -2px; width: 3px; margin-left: -1.5px; background: #fff; transform: rotate(45deg); }
   .ftgrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 8px; }
@@ -99,7 +101,7 @@
 <nav hidden>
   <button data-tab="partita">Partita</button>
   <button data-tab="squadra">Squadra</button>
-  <button data-tab="archivio">Archivio</button>
+  <button data-tab="archivio">Partite</button>
   <button data-tab="stagione">Stagione</button>
 </nav>
 <div id="sheet" hidden></div>
@@ -239,12 +241,13 @@ function viewPartita() {
 }
 
 // Pulsanti grandi: prima l'azione, poi (se serve) il tipo, poi il giocatore.
+const THIEF = '<svg class="svgico" viewBox="0 0 100 100" aria-hidden="true"><g fill="#fff"><ellipse cx="30" cy="40" rx="19" ry="17"/><path d="M52 13a12 12 0 0 1 24 3v2H52z"/><circle cx="64" cy="25" r="10"/></g><rect x="55" y="21" width="18" height="6" rx="3" fill="#1b1b1b"/><circle cx="60" cy="24" r="1.6" fill="#fff"/><circle cx="68" cy="24" r="1.6" fill="#fff"/><g stroke="#fff" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M60 38 52 62" stroke-width="13"/><path d="M58 40 44 30 38 26" stroke-width="7"/><path d="M51 64 42 78 30 86" stroke-width="9"/><path d="M54 64 66 76 72 90" stroke-width="9"/></g></svg>';
 const BIG = [
   { l: 'Canestro', c: 'tiro', i: '🏀', opts: ['pt2', 'pt3'] },
   { l: 'Tiri liberi', c: 'tiro', i: '🎯', opts: ['tl'] },
   { l: 'Assist', c: 'good', i: '🤝', opts: ['ast'] },
   { l: 'Rimbalzo', c: 'good', i: '🙌', opts: ['rd', 'ro'] },
-  { l: 'Rubate', c: 'good', i: '🦹', opts: ['rec'] },
+  { l: 'Rubate', c: 'good', i: THIEF, opts: ['rec'] },
   { l: 'Stoppata', c: 'good', i: '✋', opts: ['stp'] },
   { l: 'Palla persa', c: 'bad', i: '<span class="ban">🏀<i></i></span>', opts: ['pp'] },
   { l: 'Fallo', c: 'bad', i: '🚨', opts: ['fp', 'fs', 'ft'] },
@@ -281,10 +284,11 @@ function viewArchivio() {
   return `<h2>Partite</h2>
   <ul class="list">${gs.map(g => {
     const s = score(g);
-    return `<li style="padding:0"><button class="rowbtn" data-act="opengame" data-id="${esc(g.id)}">
-    ${fmtDate(g.date)} · vs ${esc(g.opp)} · <b>${s.noi}-${s.avv}</b>${g.ended ? '' : ' · in corso'}</button></li>`;
+    return `<li style="padding:0"><button class="rowbtn grow" data-act="opengame" data-id="${esc(g.id)}">
+    ${fmtDate(g.date)} · vs ${esc(g.opp)} · <b>${s.noi}-${s.avv}</b>${g.ended ? '' : ' · in corso'}</button>
+    <button class="x" data-act="delgame" data-id="${esc(g.id)}" aria-label="Elimina la partita contro ${esc(g.opp)}">✕</button></li>`;
   }).join('')}</ul>
-  ${gs.length ? '' : '<p class="hint">Ancora nessuna partita.</p>'}`;
+  ${gs.length ? '<p class="hint">Tocca una partita per vedere il tabellino; la ✕ la elimina.</p>' : '<p class="hint">Ancora nessuna partita.</p>'}`;
 }
 
 function viewStagione() {
@@ -490,12 +494,16 @@ const actions = {
     write(fs.updateDoc(gameRef(openGameId), { ended: false, created: Date.now() }));
     tab = 'partita'; openGameId = null;
   },
-  delgame() {
-    const g = game(openGameId);
+  delgame(el) {
+    const g = game(el.dataset.id || openGameId);
+    if (!g) return;
     if (!confirm(`Eliminare la partita contro ${g.opp}? Sparisce per tutti.`)) return;
     // non si cancella davvero: deleted la nasconde e si può recuperare dalla console di Firebase
     write(fs.updateDoc(gameRef(g.id), { deleted: true }));
+    games = games.filter(x => x !== g);
+    if (recording === g.id) actions.stoprec();
     openGameId = null;
+    render();
   },
   async export() {
     const file = new File([toCSV(games, roster())], `statistiche-${slug(team.name)}-${today()}.csv`, { type: 'text/csv' });
