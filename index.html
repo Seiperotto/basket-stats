@@ -56,7 +56,7 @@
   .ico { display: block; font-size: 1.9rem; line-height: 1.1; margin-bottom: 4px; }
   .grid .ico { display: inline; font-size: 1.5rem; margin: 0 8px 0 0; vertical-align: middle; }
   .ban { position: relative; display: inline-block; }
-  .svgico { width: 2.3rem; height: 2.3rem; display: block; margin: 0 auto 2px; }
+  .svgico { height: 2.3rem; display: block; margin: 0 auto 2px; }
   .grid .svgico { display: inline-block; width: 1.8rem; height: 1.8rem; margin: 0 8px 0 0; vertical-align: middle; }
   .ban i { position: absolute; inset: -3px; border: 3px solid #fff; border-radius: 50%; }
   .ban i::after { content: ''; position: absolute; left: 50%; top: -2px; bottom: -2px; width: 3px; margin-left: -1.5px; background: #fff; transform: rotate(45deg); }
@@ -241,13 +241,13 @@ function viewPartita() {
 }
 
 // Pulsanti grandi: prima l'azione, poi (se serve) il tipo, poi il giocatore.
-const THIEF = '<svg class="svgico" viewBox="0 0 100 100" aria-hidden="true"><g fill="#fff"><ellipse cx="30" cy="40" rx="19" ry="17"/><path d="M52 13a12 12 0 0 1 24 3v2H52z"/><circle cx="64" cy="25" r="10"/></g><rect x="55" y="21" width="18" height="6" rx="3" fill="#1b1b1b"/><circle cx="60" cy="24" r="1.6" fill="#fff"/><circle cx="68" cy="24" r="1.6" fill="#fff"/><g stroke="#fff" stroke-linecap="round" stroke-linejoin="round" fill="none"><path d="M60 38 52 62" stroke-width="13"/><path d="M58 40 44 30 38 26" stroke-width="7"/><path d="M51 64 42 78 30 86" stroke-width="9"/><path d="M54 64 66 76 72 90" stroke-width="9"/></g></svg>';
+const THIEF = '<img class="svgico" src="ladro.png" alt="">';
 const BIG = [
   { l: 'Canestro', c: 'tiro', i: '🏀', opts: ['pt2', 'pt3'] },
   { l: 'Tiri liberi', c: 'tiro', i: '🎯', opts: ['tl'] },
   { l: 'Assist', c: 'good', i: '🤝', opts: ['ast'] },
   { l: 'Rimbalzo', c: 'good', i: '🙌', opts: ['rd', 'ro'] },
-  { l: 'Rubate', c: 'good', i: THIEF, opts: ['rec'] },
+  { l: 'Rubata', c: 'good', i: THIEF, opts: ['rec'] },
   { l: 'Stoppata', c: 'good', i: '✋', opts: ['stp'] },
   { l: 'Palla persa', c: 'bad', i: '<span class="ban">🏀<i></i></span>', opts: ['pp'] },
   { l: 'Fallo', c: 'bad', i: '🚨', opts: ['fp', 'fs', 'ft'] },
@@ -319,7 +319,7 @@ function sheetHtml() {
       return `<button class="act ${grp.c}" data-act="pickopt" data-a="${k}"><span class="ico">${a.i}</span>${esc(a.l)}</button>`; }).join('')}</div>`;
   } else if (flow.step === 'ftres') {
     title = 'Tiri liberi: quanti segnati?';
-    body = [1, 2, 3].map(n => `<div class="ftgrid">${Array.from({ length: n + 1 }, (_, i) => n - i).map(m =>
+    body = [1, 2, 3].map(n => `<div class="ftgrid">${Array.from({ length: n + 1 }, (_, i) => i).map(m =>
       `<button class="act ${m ? 'tiro' : 'bad'}" data-act="pickft" data-m="${m}" data-n="${n}">${m} su ${n}</button>`).join('')}</div>`).join('');
   } else {
     const assist = flow.step === 'assist';
