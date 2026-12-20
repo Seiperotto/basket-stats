@@ -10,4 +10,4 @@ const FIREBASE = {
 };
 // Account Google dell'amministratore (codice in scheda Squadra dopo «Entra con Google»): l'unico che corregge le partite finite.
 // Deve essere lo stesso scritto in firestore.rules.
-const ADMIN_UID = '';
+const ADMIN_UID = 'Np0P8IvCEsUqILbfqhNvs7peOT62';

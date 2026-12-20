@@ -194,12 +194,12 @@ function viewSquadra() {
     <button class="x" data-act="outp" data-id="${esc(p.id)}" aria-label="Togli ${esc(p.name)}">✕</button></li>`).join('')}</ul>
   ${gone.length ? `<h3>Non più in squadra</h3><ul class="list">${gone.map(p => `<li><span class="grow">${label(p)}</span>
     <button class="sec" data-act="inp" data-id="${esc(p.id)}">Rimetti</button></li>`).join('')}</ul>` : ''}
-  <h3>Correzioni a partita finita</h3>
-  ${!user ? `<p class="hint">Le partite finite le corregge solo l'amministratore, entrando con il suo account Google.</p>
+  ${!isAdmin() && !location.hash.includes('admin') ? '' : `<h3>Amministratore</h3>
+  ${!user ? `<p class="hint">Entra con il tuo account Google per correggere le partite finite.</p>
     <div class="btns"><button class="sec" data-act="login">Entra con Google</button></div>`
     : `<p class="hint">Sei entrato come <b>${esc(user.displayName || user.email)}</b>.
       ${isAdmin() ? 'Puoi correggere anche le partite finite.' : `Questo account non può correggere le partite finite. Codice dell'account: <b>${esc(user.uid)}</b>`}</p>
-    <div class="btns"><button class="sec" data-act="logout">Esci</button></div>`}`;
+    <div class="btns"><button class="sec" data-act="logout">Esci</button></div>`}`}`;
 }
 
 const qShort = q => (q <= 4 ? q + '°' : 'S' + (q - 4));
@@ -318,7 +318,7 @@ function viewArchivio() {
     return `${board(g)}
     ${who.length ? `<p class="hint">Hanno registrato: ${who.map(esc).join(', ')}</p>` : ''}
     ${edit ? '<p class="hint">Per correggere un numero tocca la sua casella e scrivi il valore giusto. Un giocatore che manca dalla tabella si aggiunge dall\'elenco delle azioni: riapri la partita e registra.</p>'
-      : '<p class="hint">La partita è finita: la può correggere solo l\'amministratore (scheda Squadra → Entra con Google).</p>'}
+      : ''}
     ${boxTable(rows, tot)}
     <h3>Quarto per quarto</h3>${quarterTable(g)}
     <h3>Tutte le azioni (${evs(g).length})</h3>
