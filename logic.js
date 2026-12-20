@@ -1,8 +1,8 @@
 // Logica pura (niente DOM, niente rete): azioni, statistiche, punteggi. La usa index.html e la prova test.js.
 // i = icona del pulsante
 const ACTIONS = [
-  { k: 'pt2', l: '2 punti', s: '2P', pts: 2, c: 'tiro', i: '2️⃣' },
-  { k: 'pt3', l: '3 punti', s: '3P', pts: 3, c: 'tiro', i: '3️⃣' },
+  { k: 'pt2', l: 'Tiro da 2', s: '2P', pts: 2, c: 'tiro', i: '2️⃣' },   // { ok: false } = sbagliato
+  { k: 'pt3', l: 'Tiro da 3', s: '3P', pts: 3, c: 'tiro', i: '3️⃣' },
   { k: 'tl', l: 'Tiri liberi', s: 'TL', c: 'tiro', i: '🎯' },          // { m: segnati, n: tentati }
   { k: 'ast', l: 'Assist', s: 'AST', c: 'good', i: '🤝' },
   { k: 'rd', l: 'Rimbalzo difensivo', s: 'RD', c: 'good', i: '🛡️' },
@@ -28,14 +28,26 @@ function shortName(n) {
 // Tiri liberi: m segnati su n tentati (1-3). Le azioni registrate prima valgono 1 su 1.
 const ftN = e => ([1, 2, 3].includes(e.n) ? e.n : 1);
 const ftM = e => (Number.isInteger(e.m) && e.m >= 0 && e.m <= ftN(e) ? e.m : ftN(e));
-const evPoints = e => (e.a === 'tl' ? ftM(e) : ACT.get(e.a)?.pts || 0);
-const evLabel = e => (e.a === 'tl' ? `Tiri liberi ${ftM(e)} su ${ftN(e)}` : ACT.get(e.a)?.l || '');
-const pct = l => (l.tla ? Math.round((100 * l.tl) / l.tla) + '%' : '–');
+// Tiri da 2 e da 3: le azioni registrate prima (senza ok) erano solo canestri fatti.
+const made = e => e.ok !== false;
+const SHOTS = { pt2: 'pt2a', pt3: 'pt3a', tl: 'tla' }; // segnati -> tentati
+const evPoints = e => (e.a === 'tl' ? ftM(e) : made(e) ? ACT.get(e.a)?.pts || 0 : 0);
+const evLabel = e => (e.a === 'tl' ? `Tiri liberi ${ftM(e)} su ${ftN(e)}`
+  : SHOTS[e.a] ? `${made(e) ? 'Canestro' : 'Sbagliato'} da ${ACT.get(e.a).pts}` : ACT.get(e.a)?.l || '');
+const pct = (l, k = 'tl') => (l[SHOTS[k]] ? Math.round((100 * l[k]) / l[SHOTS[k]]) + '%' : '–');
 
 function emptyLine() {
-  const l = { pts: 0, tla: 0 };
+  const l = { pts: 0, pt2a: 0, pt3a: 0, tla: 0 };
   ACTIONS.forEach(a => (l[a.k] = 0));
   return l;
+}
+
+// Somma un'azione alla riga statistica
+function addEv(l, e) {
+  if (e.a === 'tl') { l.tl += ftM(e); l.tla += ftN(e); }
+  else if (SHOTS[e.a]) { l[SHOTS[e.a]]++; if (made(e)) l[e.a]++; }
+  else l[e.a]++;
+  l.pts += evPoints(e);
 }
 
 // I dati arrivano dal servizio online, dove chiunque abbia il link può scrivere: si contano solo azioni note.
@@ -47,10 +59,7 @@ function gameStats(game) {
   for (const e of evs(game)) {
     const a = ACT.get(e.a);
     if (!a || typeof e.p !== 'string') continue;
-    const l = (m[e.p] ||= emptyLine());
-    if (e.a === 'tl') { l.tl += ftM(e); l.tla += ftN(e); }
-    else l[e.a]++;
-    l.pts += evPoints(e);
+    addEv((m[e.p] ||= emptyLine()), e);
   }
   return m;
 }
@@ -84,9 +93,8 @@ function quarterStats(game) {
     if (e.a === AVV) { if ([1, 2, 3].includes(e.n)) get(qOf(e)).avv += e.n; continue; }
     if (!ACT.has(e.a) || typeof e.p !== 'string') continue;
     const r = get(qOf(e));
-    const pts = evPoints(e);
-    r.noi += pts; r.line.pts += pts;
-    if (e.a === 'tl') { r.line.tl += ftM(e); r.line.tla += ftN(e); } else r.line[e.a]++;
+    r.noi += evPoints(e);
+    addEv(r.line, e);
   }
   return [...m.values()].sort((a, b) => a.q - b.q);
 }
@@ -118,8 +126,25 @@ function seasonStats(games, players) {
   return [...rows.values()].filter(r => r.gp);
 }
 
+// Correzione dal tabellino: il valore di un giocatore diventa n (per i tiri: n segnati su att tentati).
+// Restituisce le azioni da togliere (le più recenti) e quelle da aggiungere. Per le altre azioni att non conta.
+function fixEvents(game, p, k, n, att = n) {
+  const mine = evs(game).filter(e => e.p === p && e.a === k).sort((x, y) => (x.t || 0) - (y.t || 0));
+  const adj = (list, want, ev) => (list.length > want ? { del: list.slice(want), add: [] } : { del: [], add: Array(want - list.length).fill(ev) });
+  if (k === 'tl') {
+    const l = gameStats({ events: mine })[p] || emptyLine();
+    if (l.tl === n && l.tla === att) return { del: [], add: [] };
+    // shortcut: i liberi corretti diventano tiri singoli nel quarto dell'ultimo registrato; se serve il quarto giusto, correggere dall'elenco delle azioni
+    const q = mine.at(-1)?.q;
+    const one = m => (q ? { p, a: k, m, n: 1, q } : { p, a: k, m, n: 1 });
+    return { del: mine, add: [...Array(n).fill(one(1)), ...Array(att - n).fill(one(0))] };
+  }
+  if (!SHOTS[k]) return adj(mine, n, { p, a: k });
+  const a = adj(mine.filter(made), n, { p, a: k, ok: true }), b = adj(mine.filter(e => !made(e)), att - n, { p, a: k, ok: false });
+  return { del: [...a.del, ...b.del], add: [...a.add, ...b.add] };
+}
 // Tabella per Excel / Fogli Google: una riga per giocatore per partita. Separatore ; (Excel italiano).
-const CSV_COLS = [['2P', 'pt2'], ['3P', 'pt3'], ['TL segnati', 'tl'], ['TL tentati', 'tla'], ['Assist', 'ast'], ['Rimbalzi difensivi', 'rd'],
+const CSV_COLS = [['2P segnati', 'pt2'], ['2P tentati', 'pt2a'], ['3P segnati', 'pt3'], ['3P tentati', 'pt3a'], ['TL segnati', 'tl'], ['TL tentati', 'tla'], ['Assist', 'ast'], ['Rimbalzi difensivi', 'rd'],
   ['Rimbalzi offensivi', 'ro'], ['Rubate', 'rec'], ['Stoppate', 'stp'], ['Palle perse', 'pp'], ['Falli personali', 'fp'], ['Falli subiti', 'fs'], ['Falli tecnici', 'ft']];
 function csvCell(v) {
   let t = String(v ?? '');
@@ -141,5 +166,5 @@ function toCSV(games, players) {
 }
 
 if (typeof module !== 'undefined') {
-  module.exports = { quarterStats, seasonQuarters, toCSV, ACTIONS, ACT, AVV, uid, evLabel, pct, shortName, emptyLine, gameStats, score, quarterName, seasonStats };
+  module.exports = { fixEvents, SHOTS, quarterStats, seasonQuarters, toCSV, ACTIONS, ACT, AVV, uid, evLabel, pct, shortName, emptyLine, gameStats, score, quarterName, seasonStats };
 }

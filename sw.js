@@ -3,7 +3,7 @@
 const CACHE = 'basket';
 const SDK = 'https://www.gstatic.com/firebasejs/13.5.0/';
 const FILE = ['./', 'index.html', 'logic.js', 'config.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'logo.png',
-  SDK + 'firebase-app.js', SDK + 'firebase-firestore.js'];
+  SDK + 'firebase-app.js', SDK + 'firebase-firestore.js', SDK + 'firebase-auth.js'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILE)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(
   caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));

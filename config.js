@@ -8,3 +8,6 @@ const FIREBASE = {
   messagingSenderId: '880690343275',
   appId: '1:880690343275:web:1725e4ded675aa1310f02e',
 };
+// Account Google dell'amministratore (codice in scheda Squadra dopo «Entra con Google»): l'unico che corregge le partite finite.
+// Deve essere lo stesso scritto in firestore.rules.
+const ADMIN_UID = '';

@@ -1,8 +1,11 @@
 rules_version = '2';
 // Chi conosce il link della squadra (l'id lungo e casuale) può leggere e scrivere quella squadra.
 // Non si possono elencare le squadre né cancellare niente: "Elimina partita" la nasconde soltanto.
+// Una partita finita la modifica (corregge, riapre, elimina) solo l'amministratore: lo stesso codice di ADMIN_UID in config.js.
 service cloud.firestore {
   match /databases/{database}/documents {
+    function admin() { return request.auth != null && request.auth.uid == 'CODICE_AMMINISTRATORE'; }
+
     match /teams/{teamId} {
       allow get: if true;
       allow create, update: if teamId.size() >= 20
@@ -11,10 +14,14 @@ service cloud.firestore {
         && request.resource.data.players is list && request.resource.data.players.size() <= 40;
 
       match /games/{gameId} {
+        function valid() {
+          return request.resource.data.keys().hasOnly(['date', 'opp', 'q', 'events', 'who', 'ended', 'deleted', 'created'])
+            && request.resource.data.events is list && request.resource.data.events.size() <= 2000
+            && request.resource.data.who is list && request.resource.data.who.size() <= 30;
+        }
         allow read: if true;
-        allow create, update: if request.resource.data.keys().hasOnly(['date', 'opp', 'q', 'events', 'who', 'ended', 'deleted', 'created'])
-          && request.resource.data.events is list && request.resource.data.events.size() <= 2000
-          && request.resource.data.who is list && request.resource.data.who.size() <= 30;
+        allow create: if valid() && request.resource.data.get('ended', false) == false;
+        allow update: if valid() && (admin() || resource.data.get('ended', false) == false);
       }
     }
   }

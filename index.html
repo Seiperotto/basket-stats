@@ -93,6 +93,7 @@
   th, td { padding: 7px 8px; text-align: right; border-bottom: 1px solid #eee; }
   th:first-child, td:first-child { text-align: left; position: sticky; left: 0; background: var(--card); }
   tfoot td { font-weight: 700; }
+  td .fixc { background: none; color: inherit; padding: 4px 6px; border-radius: 6px; text-decoration: underline dotted; }
   nav { position: fixed; left: 0; right: 0; bottom: 0; display: flex; background: #fff; border-top: 1px solid #ddd; padding-bottom: env(safe-area-inset-bottom); }
   nav[hidden] { display: none; }
   nav button { flex: 1; background: transparent; color: var(--mu); border-radius: 0; padding: 14px 4px; }
@@ -134,6 +135,7 @@ let me = localStorage.getItem('basket-me') || '';
 let recording = sessionStorage.getItem('basket-rec');   // id della partita che questo telefono sta registrando
 let tab = 'partita', openGameId = null, editId = null, flow = null, showAvg = false;
 let fs, db;               // Firestore, caricato solo se c'è la configurazione
+let A, auth, user = null; // accesso con Google: serve solo all'amministratore
 
 const roster = () => (team?.players || []).filter(p => p && typeof p.id === 'string');
 const inSquad = () => roster().filter(p => !p.out);
@@ -141,6 +143,9 @@ const pname = id => roster().find(p => p.id === id);
 const label = p => (p ? `${esc(p.num)} ${esc(p.name)}` : '?');
 const live = () => games.filter(g => !g.ended).sort((a, b) => (b.created || 0) - (a.created || 0))[0] || null;
 const game = id => games.find(g => g.id === id);
+// Le partite in corso le corregge chi registra; quelle finite solo l'amministratore (lo impone anche firestore.rules).
+const isAdmin = () => !!user && !!ADMIN_UID && user.uid === ADMIN_UID;
+const canEdit = g => !!g && (!g.ended || isAdmin());
 const teamRef = () => fs.doc(db, 'teams', T);
 const gameRef = id => fs.doc(db, 'teams', T, 'games', id);
 // Le scritture partono subito anche offline: la conferma del server non si aspetta.
@@ -188,7 +193,13 @@ function viewSquadra() {
     <button class="x" data-act="down" data-id="${esc(p.id)}" ${i < ps.length - 1 ? '' : 'disabled'} aria-label="Sposta giù">▼</button>
     <button class="x" data-act="outp" data-id="${esc(p.id)}" aria-label="Togli ${esc(p.name)}">✕</button></li>`).join('')}</ul>
   ${gone.length ? `<h3>Non più in squadra</h3><ul class="list">${gone.map(p => `<li><span class="grow">${label(p)}</span>
-    <button class="sec" data-act="inp" data-id="${esc(p.id)}">Rimetti</button></li>`).join('')}</ul>` : ''}`;
+    <button class="sec" data-act="inp" data-id="${esc(p.id)}">Rimetti</button></li>`).join('')}</ul>` : ''}
+  <h3>Correzioni a partita finita</h3>
+  ${!user ? `<p class="hint">Le partite finite le corregge solo l'amministratore, entrando con il suo account Google.</p>
+    <div class="btns"><button class="sec" data-act="login">Entra con Google</button></div>`
+    : `<p class="hint">Sei entrato come <b>${esc(user.displayName || user.email)}</b>.
+      ${isAdmin() ? 'Puoi correggere anche le partite finite.' : `Questo account non può correggere le partite finite. Codice dell'account: <b>${esc(user.uid)}</b>`}</p>
+    <div class="btns"><button class="sec" data-act="logout">Esci</button></div>`}`;
 }
 
 const qShort = q => (q <= 4 ? q + '°' : 'S' + (q - 4));
@@ -212,11 +223,11 @@ function playersLive(g) {
   }).join('')}</ul>`;
 }
 
-function lastActions(g, canDelete) {
-  const list = evs(g).slice().sort((a, b) => (b.t || 0) - (a.t || 0)).slice(0, 8);
+function lastActions(g, canDelete, max = 8) {
+  const list = evs(g).slice().sort((a, b) => (b.t || 0) - (a.t || 0)).slice(0, max);
   return `<ul class="list log">${list.map(e => {
     const what = e.a === AVV ? `Avversari +${e.n}` : `${esc(pname(e.p)?.name)} · ${esc(evLabel(e))}`;
-    return `<li><span class="grow">${what}</span>${canDelete ? `<button class="x" data-act="delev" data-e="${esc(e.id)}" aria-label="Cancella azione">✕</button>` : ''}</li>`;
+    return `<li><span class="grow"><span class="pf">${qShort(qOf(e))}</span> ${what}</span>${canDelete ? `<button class="x" data-act="delev" data-e="${esc(e.id)}" aria-label="Cancella azione">✕</button>` : ''}</li>`;
   }).join('') || '<li class="hint">Ancora nessuna azione.</li>'}</ul>`;
 }
 
@@ -246,14 +257,15 @@ function viewPartita() {
   <div class="bigbtns">${BIG.map((b, i) => `<button class="act ${b.c}" data-act="openflow" data-g="${i}"><span class="ico">${b.i}</span>${b.l}</button>`).join('')}</div>
   <p class="hint">Registri come <b>${esc(me)}</b> · <button class="sec" data-act="stoprec" style="padding:6px 10px">Smetto di registrare</button></p>
   <h3>Ultime azioni</h3>${lastActions(g, true)}
-  <div class="btns"><button class="warn" data-act="endgame">Fine partita</button></div>
+  <div class="btns"><button class="sec" data-act="opengame" data-id="${esc(g.id)}">Tabellino e correzioni</button>
+    <button class="warn" data-act="endgame">Fine partita</button></div>
   <h3>Giocatori</h3>${playersLive(g)}`;
 }
 
 // Pulsanti grandi: prima l'azione, poi (se serve) il tipo, poi il giocatore.
 const THIEF = '<svg class="svgico" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="44" fill="#ff6a00" stroke="#1b1b1b" stroke-width="7"/><path d="M50 6V94M6 50H94M22 18Q40 50 22 82M78 18Q60 50 78 82" stroke="#1b1b1b" stroke-width="3" fill="none"/><path d="M12 37Q50 26 88 37Q87 57 71 59Q58 60 50 51Q42 60 29 59Q13 57 12 37Z" fill="#1b1b1b"/><path d="M24 44Q32 38 42 46Q32 50 24 44Z M76 44Q68 38 58 46Q68 50 76 44Z" fill="#fff"/><path d="M37 70Q50 79 63 70" stroke="#1b1b1b" stroke-width="6" stroke-linecap="round" fill="none"/></svg>';
 const BIG = [
-  { l: 'Canestro', c: 'tiro', i: '🏀', opts: ['pt2', 'pt3'] },
+  { l: 'Tiro', c: 'tiro', i: '🏀', opts: ['pt2', 'pt3'] },
   { l: 'Tiri liberi', c: 'tiro', i: '🎯', opts: ['tl'] },
   { l: 'Assist', c: 'good', i: '🤝', opts: ['ast'] },
   { l: 'Rimbalzo', c: 'good', i: '🙌', opts: ['rd', 'ro'] },
@@ -264,12 +276,21 @@ const BIG = [
 ];
 
 function boxTable(rows, totals, extraHead = '', extraCell = () => '') {
-  const head = `<tr><th>Giocatore</th>${extraHead}<th>PT</th>${ACTIONS.map(a => `<th title="${esc(a.l)}">${a.s}</th>${a.k === 'tl' ? '<th title="Percentuale tiri liberi">TL%</th>' : ''}`).join('')}</tr>`;
-  const line = (name, l, r) => `<tr><td>${name}</td>${extraCell(r)}<td><b>${l.pts}</b></td>${ACTIONS.map(a => (a.k === 'tl' ? `<td>${l.tl}/${l.tla}</td><td>${l.tlp ?? pct(l)}</td>` : `<td>${l[a.k]}</td>`)).join('')}</tr>`;
+  const head = `<tr><th>Giocatore</th>${extraHead}<th>PT</th>${actHead()}</tr>`;
+  const line = (name, l, r) => `<tr><td>${name}</td>${extraCell(r)}<td><b>${l.pts}</b></td>${actCells(l, r.fix)}</tr>`;
   return `<div class="tablewrap"><table><thead>${head}</thead><tbody>${rows.map(r => line(r.label, r.line, r)).join('')}</tbody>
     ${totals ? `<tfoot>${line('Squadra', totals, {})}</tfoot>` : ''}</table></div>
     <p class="hint">${ACTIONS.map(a => `${a.s} ${a.l.toLowerCase()}`).join(' · ')}</p>`;
 }
+
+// Per i tiri: segnati/tentati e percentuale (l[k + 'p'] la sostituisce, per le medie di stagione)
+const actHead = () => ACTIONS.map(a => `<th title="${esc(a.l)}">${a.s}</th>${SHOTS[a.k] ? `<th title="Percentuale ${esc(a.l.toLowerCase())}">${a.s}%</th>` : ''}`).join('');
+// pid: la casella si tocca per correggere il valore di quel giocatore
+const actCells = (l, pid) => ACTIONS.map(a => {
+  const v = SHOTS[a.k] ? `${l[a.k]}/${l[SHOTS[a.k]]}` : l[a.k];
+  const c = pid ? `<button class="fixc" data-act="fix" data-p="${esc(pid)}" data-k="${a.k}" aria-label="Correggi ${esc(a.l)}">${v}</button>` : v;
+  return `<td>${c}</td>${SHOTS[a.k] ? `<td>${l[a.k + 'p'] ?? pct(l, a.k)}</td>` : ''}`;
+}).join('');
 
 const qLabel = q => (q <= 4 ? q + '° quarto' : q - 4 + '° suppl.');
 const diff = n => (n > 0 ? '+' + n : String(n));
@@ -277,30 +298,35 @@ function quarterTable(g) {
   const rows = quarterStats(g);
   if (!rows.length) return '<p class="hint">Nessuna azione registrata.</p>';
   return `<div class="tablewrap"><table><thead><tr><th>Quarto</th><th>Noi</th><th>Avv.</th><th>Diff.</th>
-    ${ACTIONS.map(a => `<th title="${esc(a.l)}">${a.s}</th>${a.k === 'tl' ? '<th>TL%</th>' : ''}`).join('')}</tr></thead><tbody>
+    ${actHead()}</tr></thead><tbody>
     ${rows.map(r => `<tr><td>${qLabel(r.q)}</td><td><b>${r.noi}</b></td><td>${r.avv}</td><td>${diff(r.noi - r.avv)}</td>
-      ${ACTIONS.map(a => (a.k === 'tl' ? `<td>${r.line.tl}/${r.line.tla}</td><td>${pct(r.line)}</td>` : `<td>${r.line[a.k]}</td>`)).join('')}</tr>`).join('')}
+      ${actCells(r.line)}</tr>`).join('')}
     </tbody></table></div>`;
 }
 
 function viewArchivio() {
   const g = openGameId && game(openGameId);
   if (g) {
+    const edit = canEdit(g);
     const st = gameStats(g);
     const tot = emptyLine();
     const rows = roster().filter(p => st[p.id]).map(p => {
       for (const f in st[p.id]) tot[f] += st[p.id][f];
-      return { label: label(p), line: st[p.id] };
+      return { label: label(p), line: st[p.id], fix: edit ? p.id : null };
     });
     const who = Array.isArray(g.who) ? g.who.filter(w => typeof w === 'string') : [];
     return `${board(g)}
     ${who.length ? `<p class="hint">Hanno registrato: ${who.map(esc).join(', ')}</p>` : ''}
+    ${edit ? '<p class="hint">Per correggere un numero tocca la sua casella e scrivi il valore giusto. Un giocatore che manca dalla tabella si aggiunge dall\'elenco delle azioni: riapri la partita e registra.</p>'
+      : '<p class="hint">La partita è finita: la può correggere solo l\'amministratore (scheda Squadra → Entra con Google).</p>'}
     ${boxTable(rows, tot)}
     <h3>Quarto per quarto</h3>${quarterTable(g)}
+    <h3>Tutte le azioni (${evs(g).length})</h3>
+    ${lastActions(g, edit, Infinity)}
     <div class="btns">
       <button class="sec" data-act="back">Indietro</button>
-      ${g.ended ? '<button class="sec" data-act="resume">Riapri la partita</button>' : ''}
-      <button class="warn" data-act="delgame">Elimina partita</button>
+      ${g.ended && edit ? '<button class="sec" data-act="resume">Riapri la partita</button>' : ''}
+      ${edit ? '<button class="warn" data-act="delgame">Elimina partita</button>' : ''}
     </div>`;
   }
   const gs = [...games].sort((a, b) => String(b.date).localeCompare(String(a.date)));
@@ -309,9 +335,9 @@ function viewArchivio() {
     const s = score(g);
     return `<li style="padding:0"><button class="rowbtn grow" data-act="opengame" data-id="${esc(g.id)}">
     ${fmtDate(g.date)} · vs ${esc(g.opp)} · <b>${s.noi}-${s.avv}</b>${g.ended ? '' : ' · in corso'}</button>
-    <button class="x" data-act="delgame" data-id="${esc(g.id)}" aria-label="Elimina la partita contro ${esc(g.opp)}">✕</button></li>`;
+    ${canEdit(g) ? `<button class="x" data-act="delgame" data-id="${esc(g.id)}" aria-label="Elimina la partita contro ${esc(g.opp)}">✕</button>` : ''}</li>`;
   }).join('')}</ul>
-  ${gs.length ? '<p class="hint">Tocca una partita per vedere il tabellino; la ✕ la elimina.</p>' : '<p class="hint">Ancora nessuna partita.</p>'}`;
+  ${gs.length ? '<p class="hint">Tocca una partita per vedere il tabellino.</p>' : '<p class="hint">Ancora nessuna partita.</p>'}`;
 }
 
 function viewStagione() {
@@ -322,7 +348,7 @@ function viewStagione() {
   const shown = rows.map(r => {
     const line = {};
     for (const f in r.line) line[f] = showAvg ? (r.line[f] / r.gp).toFixed(1).replace('.', ',') : r.line[f];
-    line.tlp = pct(r.line); // la percentuale si calcola sui totali, anche nelle medie
+    for (const k in SHOTS) line[k + 'p'] = pct(r.line, k); // la percentuale si calcola sui totali, anche nelle medie
     return { label: label(r.p), line, gp: r.gp };
   });
   return `<h2>Stagione · ${games.length} ${games.length === 1 ? "partita" : "partite"}</h2>
@@ -354,6 +380,10 @@ function sheetHtml() {
     title = grp.l;
     body = `<div class="grid">${grp.opts.map(k => { const a = ACT.get(k);
       return `<button class="act ${grp.c}" data-act="pickopt" data-a="${k}"><span class="ico">${a.i}</span>${esc(a.l)}</button>`; }).join('')}</div>`;
+  } else if (flow.step === 'shot') {
+    title = ACT.get(flow.a).l;
+    body = `<div class="grid"><button class="act good" data-act="pickshot" data-ok="1"><span class="ico">✅</span>Canestro</button>
+      <button class="act bad" data-act="pickshot" data-ok="0"><span class="ico">❌</span>Sbagliato</button></div>`;
   } else if (flow.step === 'ftres') {
     title = 'Tiri liberi: quanti segnati?';
     body = [1, 2, 3].map(n => `<div class="ftgrid">${Array.from({ length: n + 1 }, (_, i) => i).map(m =>
@@ -361,8 +391,7 @@ function sheetHtml() {
   } else {
     const assist = flow.step === 'assist';
     const st = gameStats(g);
-    const a = ACT.get(assist ? 'ast' : flow.a);
-    title = assist ? 'Chi ha fatto l\'assist?' : `${flow.a === 'tl' ? evLabel(flow) : a.l}: chi?`;
+    title = assist ? 'Chi ha fatto l\'assist?' : `${evLabel(flow)}: chi?`;
     body = (assist ? '<button class="none" data-act="noassist">Nessun assist</button>' : '') +
       `<div class="pick">${inSquad().filter(p => !assist || p.id !== flow.p).map(p => {
         const fp = (st[p.id] || emptyLine()).fp;
@@ -395,9 +424,12 @@ document.addEventListener('focusout', () => setTimeout(() => deferred && render(
 // ---------- dati in diretta ----------
 async function connect() {
   if (!FIREBASE) return render();
-  const [{ initializeApp }, F] = await Promise.all([import(SDK + 'firebase-app.js'), import(SDK + 'firebase-firestore.js')]);
-  fs = F;
-  db = fs.initializeFirestore(initializeApp(FIREBASE), { localCache: fs.persistentLocalCache({ tabManager: fs.persistentMultipleTabManager() }) });
+  const [{ initializeApp }, F, AU] = await Promise.all([import(SDK + 'firebase-app.js'), import(SDK + 'firebase-firestore.js'), import(SDK + 'firebase-auth.js')]);
+  fs = F; A = AU;
+  const app = initializeApp(FIREBASE);
+  auth = A.getAuth(app);
+  A.onAuthStateChanged(auth, u => { user = u; render(); });
+  db = fs.initializeFirestore(app, { localCache: fs.persistentLocalCache({ tabManager: fs.persistentMultipleTabManager() }) });
   if (T) listen();
   else render();
 }
@@ -480,7 +512,8 @@ const actions = {
     flow = o.length > 1 ? { g: i, step: 'opt' } : { g: i, a: o[0], step: o[0] === 'tl' ? 'ftres' : 'who' };
     render();
   },
-  pickopt(el) { flow.a = el.dataset.a; flow.step = 'who'; render(); },
+  pickopt(el) { flow.a = el.dataset.a; flow.step = SHOTS[flow.a] ? 'shot' : 'who'; render(); },
+  pickshot(el) { flow.ok = el.dataset.ok === '1'; flow.step = 'who'; render(); },
   pickft(el) { flow.m = +el.dataset.m; flow.n = +el.dataset.n; flow.step = 'who'; render(); },
   pickp(el) {
     const g = live();
@@ -488,11 +521,11 @@ const actions = {
     const a = flow.step === 'assist' ? 'ast' : flow.a;
     const p = pname(id);
     const fouls = (gameStats(g)[id] || emptyLine()).fp;
-    const ev = a === 'tl' ? { p: id, a, m: flow.m, n: flow.n } : { p: id, a };
+    const ev = a === 'tl' ? { p: id, a, m: flow.m, n: flow.n } : a === 'pt2' || a === 'pt3' ? { p: id, a, ok: flow.ok } : { p: id, a };
     addEvent(g, ev);
     toast(`${evLabel(ev)}: ${p.name}`);
-    // dopo un canestro da 2 o da 3 si chiede chi ha fatto l'assist
-    flow = flow.step === 'who' && (a === 'pt2' || a === 'pt3') ? { ...flow, p: id, step: 'assist' } : null;
+    // dopo un canestro da 2 o da 3 (non dopo un tiro sbagliato) si chiede chi ha fatto l'assist
+    flow = flow.step === 'who' && (a === 'pt2' || a === 'pt3') && flow.ok ? { ...flow, p: id, step: 'assist' } : null;
     render();
     if (a === 'fp' && fouls + 1 === 5) alert(`${p.name}: 5 falli personali, deve uscire.`);
   },
@@ -500,9 +533,11 @@ const actions = {
   closeflow() { flow = null; render(); },
   avv(el) { addEvent(live(), { a: AVV, n: +el.dataset.n }); toast(`Avversari +${el.dataset.n}`); render(); },
   delev(el) {
-    const g = live();
+    const g = (openGameId && game(openGameId)) || live();
     const e = evs(g).find(x => x.id === el.dataset.e);
-    if (!e) return;
+    if (!e || !canEdit(g)) return;
+    // dal tabellino si cancella anche a partita finita: lì si chiede conferma
+    if (openGameId && !confirm(`Cancellare «${e.a === AVV ? 'Avversari +' + e.n : (pname(e.p)?.name || '?') + ' · ' + evLabel(e)}»?`)) return;
     g.events = evs(g).filter(x => x !== e);
     write(fs.updateDoc(gameRef(g.id), { events: fs.arrayRemove(e) }));
     toast('Azione cancellata');
@@ -527,16 +562,40 @@ const actions = {
     actions.stoprec();
     tab = 'archivio'; openGameId = g.id; render();
   },
-  opengame(el) { openGameId = el.dataset.id; render(); },
+  opengame(el) { tab = 'archivio'; openGameId = el.dataset.id; render(); },
+  fix(el) {
+    const g = game(openGameId);
+    const p = pname(el.dataset.p), k = el.dataset.k, a = ACT.get(k);
+    if (!canEdit(g) || !p || !a) return;
+    const l = gameStats(g)[p.id] || emptyLine();
+    const shot = SHOTS[k];
+    const ans = prompt(`${a.l} di ${p.name}: valore giusto?${shot ? ' Scrivi segnati e tentati, per esempio 3/7.' : ''}`, shot ? `${l[k]}/${l[shot]}` : l[k]);
+    if (ans == null) return;
+    const n = (ans.match(/\d+/g) || []).map(Number);
+    if (n.length !== (shot ? 2 : 1) || (shot && n[0] > n[1]) || Math.max(...n) > 99) return alert(shot ? 'Scrivi due numeri, segnati e tentati: per esempio 3/7.' : 'Scrivi un numero.');
+    const { del, add } = fixEvents(g, p.id, k, n[0], shot ? n[1] : n[0]);
+    if (!del.length && !add.length) return;
+    const now = Date.now();
+    const added = add.map((ev, i) => ({ id: uid(8), q: g.q || 1, t: now + i, by: me, ...ev }));
+    g.events = [...evs(g).filter(e => !del.includes(e)), ...added];
+    // due scritture separate: arrayRemove e arrayUnion non si possono unire sullo stesso campo
+    if (del.length) write(fs.updateDoc(gameRef(g.id), { events: fs.arrayRemove(...del) }));
+    if (added.length) write(fs.updateDoc(gameRef(g.id), { events: fs.arrayUnion(...added) }));
+    toast(`${a.l} di ${p.name}: ${ans.trim()}`);
+    render();
+  },
+  login() { A.signInWithPopup(auth, new A.GoogleAuthProvider()).catch(e => e.code !== 'auth/popup-closed-by-user' && alert('Accesso non riuscito: ' + e.code)); },
+  logout() { A.signOut(auth); },
   back() { openGameId = null; render(); },
   resume() {
+    if (!isAdmin()) return;
     if (live() && !confirm('C\'è già una partita in corso. Riaprire comunque questa?')) return;
     write(fs.updateDoc(gameRef(openGameId), { ended: false, created: Date.now() }));
     tab = 'partita'; openGameId = null;
   },
   delgame(el) {
     const g = game(el.dataset.id || openGameId);
-    if (!g) return;
+    if (!canEdit(g)) return;
     if (!confirm(`Eliminare la partita contro ${g.opp}? Sparisce per tutti.`)) return;
     // non si cancella davvero: deleted la nasconde e si può recuperare dalla console di Firebase
     write(fs.updateDoc(gameRef(g.id), { deleted: true }));
